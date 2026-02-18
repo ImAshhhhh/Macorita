@@ -1,0 +1,45 @@
+name: macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup-remote-access:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Homebrew packages
+        run: |
+          /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          brew install cloudflared
+
+      - name: Enable Screen Sharing
+        run: |
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
+            -activate -configure -access -on \
+            -clientopts -setvnclegacy -vnclegacy yes \
+            -clientopts -setvncpw -vncpw runner123 \
+            -restart -agent -privs -all
+          
+          sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.screensharing.plist
+
+      - name: Start Cloudflare Tunnel
+        env:
+          CLOUDFLARE_TOKEN: ${{ secrets.connectorsone }}
+        run: |
+          echo "Starting tunnel..."
+          nohup cloudflared tunnel run \
+            --token $CLOUDFLARE_TOKEN \
+            --url tcp://localhost:5900 > tunnel.log 2>&1 &
+          
+          sleep 15
+          echo "=== TUNNEL LOGS ==="
+          cat tunnel.log
+          echo "==================="
+          
+          echo "✅ Screen Sharing enabled"
+          echo "✅ Password: runner123"
+          echo "⏳ Session active for 2 hours"
+          sleep 7200
